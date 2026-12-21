@@ -1,34 +1,30 @@
 import { Renderer } from "@freelensapp/extensions";
-import React from "react";
 import { PodFsDetails } from "./components/pod-fs-details";
 import { PodFsIcon } from "./components/pod-fs-icon";
 import { PodFsPage } from "./components/pod-fs-page";
+import { PodFsIpc } from "./ipc";
 
-import type { PodFsDetailsProps } from "./components/pod-fs-details";
+const {
+  K8sApi: { Pod, detailsFor },
+} = Renderer;
 
 export default class PodFilesystemRenderer extends Renderer.LensExtension {
   async onActivate() {
-    Renderer.Ipc.createInstance(this);
+    PodFsIpc.createInstance(this);
   }
 
   kubeObjectDetailItems = [
-    {
-      kind: "Pod",
-      apiVersions: ["v1"],
+    detailsFor(Pod, {
       priority: 5,
-      components: {
-        Details: (props: PodFsDetailsProps) => (
-          <PodFsDetails {...props} extension={this} />
-        ),
-      },
-    },
+      Details: PodFsDetails,
+    }),
   ];
 
   clusterPages = [
     {
       id: "pod-filesystem",
       components: {
-        Page: () => <PodFsPage extension={this} />,
+        Page: () => <PodFsPage />,
       },
     },
   ];

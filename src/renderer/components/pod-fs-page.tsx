@@ -1,8 +1,7 @@
 import { Renderer } from "@freelensapp/extensions";
 import { observer } from "mobx-react";
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "../styles/pod-fs.module.scss";
-import stylesInline from "../styles/pod-fs.module.scss?inline";
 import { FileTree } from "./file-tree";
 import { FileViewer } from "./file-viewer";
 
@@ -11,11 +10,7 @@ const {
   Catalog: { getActiveCluster },
 } = Renderer;
 
-export interface PodFsPageProps {
-  extension: Renderer.LensExtension;
-}
-
-export const PodFsPage = observer(({ extension }: PodFsPageProps) => {
+export const PodFsPage = observer(() => {
   const [selectedNamespace, setSelectedNamespace] = useState<string>("");
   const [selectedPod, setSelectedPod] = useState<string>("");
   const [selectedContainer, setSelectedContainer] = useState<string>("");
@@ -69,9 +64,7 @@ export const PodFsPage = observer(({ extension }: PodFsPageProps) => {
   }, [podKey]);
 
   return (
-    <>
-      <style>{stylesInline}</style>
-      <div className={styles.clusterPage}>
+    <div className={styles.clusterPage}>
         <div className={styles.pageHeader}>
           <div className={styles.pageTitle}>Pod Filesystem Browser</div>
           <div className={styles.podSelector}>
@@ -192,7 +185,6 @@ export const PodFsPage = observer(({ extension }: PodFsPageProps) => {
             </>
           )}
         </div>
-      </div>
-    </>
+    </div>
   );
 });
