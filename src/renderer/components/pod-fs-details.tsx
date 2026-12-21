@@ -1,7 +1,6 @@
 import { Renderer } from "@freelensapp/extensions";
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "../styles/pod-fs.module.scss";
-import stylesInline from "../styles/pod-fs.module.scss?inline";
 import { FileTree } from "./file-tree";
 import { FileViewer } from "./file-viewer";
 
@@ -10,9 +9,7 @@ const {
   Catalog: { getActiveCluster },
 } = Renderer;
 
-export interface PodFsDetailsProps extends Renderer.Component.KubeObjectDetailsProps<any> {
-  extension: Renderer.LensExtension;
-}
+export type PodFsDetailsProps = Renderer.Component.KubeObjectDetailsProps<Renderer.K8sApi.Pod>;
 
 export function PodFsDetails({ object }: PodFsDetailsProps) {
   const [browsing, setBrowsing] = useState(false);
@@ -90,56 +87,8 @@ export function PodFsDetails({ object }: PodFsDetailsProps) {
 
   if (!browsing) {
     return (
-      <>
-        <style>{stylesInline}</style>
-        <div className={styles.podFsPanel}>
-          <DrawerTitle>Filesystem Browser</DrawerTitle>
-          {containers.length > 1 && (
-            <DrawerItem name="Container">
-              <select
-                className={styles.containerSelect}
-                value={activeContainer}
-                onChange={(e) => {
-                  setSelectedContainer(e.target.value);
-                }}
-              >
-                {containers.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </DrawerItem>
-          )}
-          {containers.length === 1 && (
-            <DrawerItem name="Container">{activeContainer}</DrawerItem>
-          )}
-          <div
-            className={styles.browsePrompt}
-            onClick={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <p className={styles.browsePromptText}>
-              Browse the filesystem of this pod via kubectl exec.
-            </p>
-            <button
-              className={`${styles.actionBtn} ${styles.browseBtn}`}
-              onClick={() => setBrowsing(true)}
-            >
-              Browse Files
-            </button>
-          </div>
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <style>{stylesInline}</style>
       <div className={styles.podFsPanel}>
         <DrawerTitle>Filesystem Browser</DrawerTitle>
-
         {containers.length > 1 && (
           <DrawerItem name="Container">
             <select
@@ -147,8 +96,6 @@ export function PodFsDetails({ object }: PodFsDetailsProps) {
               value={activeContainer}
               onChange={(e) => {
                 setSelectedContainer(e.target.value);
-                setSelectedFile(null);
-                setCurrentPath("/");
               }}
             >
               {containers.map((c) => (
@@ -159,44 +106,88 @@ export function PodFsDetails({ object }: PodFsDetailsProps) {
             </select>
           </DrawerItem>
         )}
-
         {containers.length === 1 && (
           <DrawerItem name="Container">{activeContainer}</DrawerItem>
         )}
-
         <div
-          className={`${styles.browserContainer} ${selectedFile ? styles.splitMode : ""}`}
+          className={styles.browsePrompt}
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
         >
-          <div className={`${styles.splitTop} ${selectedFile ? styles.splitTopCompact : ""}`}>
-            <FileTree
-              clusterId={clusterId}
-              namespace={namespace}
-              pod={podName}
-              container={activeContainer}
-              currentPath={currentPath}
-              onNavigate={setCurrentPath}
-              onFileSelect={setSelectedFile}
-            />
-          </div>
-          {selectedFile && (
-            <>
-              <div className={styles.splitDivider} />
-              <div className={styles.splitBottom}>
-                <FileViewer
-                  clusterId={clusterId}
-                  namespace={namespace}
-                  pod={podName}
-                  container={activeContainer}
-                  filePath={selectedFile}
-                  onClose={() => setSelectedFile(null)}
-                />
-              </div>
-            </>
-          )}
+          <p className={styles.browsePromptText}>
+            Browse the filesystem of this pod via kubectl exec.
+          </p>
+          <button
+            className={`${styles.actionBtn} ${styles.browseBtn}`}
+            onClick={() => setBrowsing(true)}
+          >
+            Browse Files
+          </button>
         </div>
       </div>
-    </>
+    );
+  }
+
+  return (
+    <div className={styles.podFsPanel}>
+      <DrawerTitle>Filesystem Browser</DrawerTitle>
+
+      {containers.length > 1 && (
+        <DrawerItem name="Container">
+          <select
+            className={styles.containerSelect}
+            value={activeContainer}
+            onChange={(e) => {
+              setSelectedContainer(e.target.value);
+              setSelectedFile(null);
+              setCurrentPath("/");
+            }}
+          >
+            {containers.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </DrawerItem>
+      )}
+
+      {containers.length === 1 && (
+        <DrawerItem name="Container">{activeContainer}</DrawerItem>
+      )}
+
+      <div
+        className={`${styles.browserContainer} ${selectedFile ? styles.splitMode : ""}`}
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className={`${styles.splitTop} ${selectedFile ? styles.splitTopCompact : ""}`}>
+          <FileTree
+            clusterId={clusterId}
+            namespace={namespace}
+            pod={podName}
+            container={activeContainer}
+            currentPath={currentPath}
+            onNavigate={setCurrentPath}
+            onFileSelect={setSelectedFile}
+          />
+        </div>
+        {selectedFile && (
+          <>
+            <div className={styles.splitDivider} />
+            <div className={styles.splitBottom}>
+              <FileViewer
+                clusterId={clusterId}
+                namespace={namespace}
+                pod={podName}
+                container={activeContainer}
+                filePath={selectedFile}
+                onClose={() => setSelectedFile(null)}
+              />
+            </div>
+          </>
+        )}
+      </div>
+    </div>
   );
 }

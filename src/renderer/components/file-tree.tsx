@@ -1,9 +1,8 @@
 import { Renderer } from "@freelensapp/extensions";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import styles from "../styles/pod-fs.module.scss";
-import stylesInline from "../styles/pod-fs.module.scss?inline";
-
-import type { FileEntry } from "../../main/index";
+import type { FileEntry } from "../../common/types";
+import { PodFsIpc } from "../ipc";
 
 const {
   Component: { Spinner, Notifications },
@@ -111,7 +110,7 @@ export function FileTree({ clusterId, namespace, pod, container, currentPath, on
   const contextMenuOverlayRef = useRef<HTMLDivElement>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
 
-  const ipc = Renderer.Ipc.getInstance();
+  const ipc = PodFsIpc.getInstance();
 
   const loadDirectory = useCallback(async (path: string) => {
     setLoading(true);
@@ -342,7 +341,6 @@ export function FileTree({ clusterId, namespace, pod, container, currentPath, on
 
   return (
     <div onClick={stopPropagation} onMouseDown={stopPropagation} style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
-      <style>{stylesInline}</style>
       <input
         ref={fileInputRef}
         type="file"

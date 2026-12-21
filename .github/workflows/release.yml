@@ -22,7 +22,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
           registry-url: https://registry.npmjs.org
 
@@ -38,15 +38,29 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build
-        run: pnpm build:force
+        run: pnpm build
+
+      - name: Smoke test
+        run: node scripts/smoke.mjs
 
       - name: Pack
         run: pnpm pack
 
+      - name: Generate checksum sidecars
+        # Freelens verifies a tarball install against a `.sha256` sidecar next
+        # to it; without one the extension installs unverified and stays
+        # disabled until the user enables it.
+        run: |
+          for f in *.tgz; do
+            sha256sum "$f" > "$f.sha256"
+          done
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: "*.tgz"
+          files: |
+            *.tgz
+            *.tgz.sha256
           generate_release_notes: true
 
       - name: Publish to npm

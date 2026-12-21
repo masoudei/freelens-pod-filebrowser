@@ -4,7 +4,7 @@
 > Browse, edit, upload, and download files inside Kubernetes pods — directly from the Freelens UI.
 
 ![License](https://img.shields.io/github/license/masoudei/freelens-pod-filebrowser)
-![Freelens](https://img.shields.io/badge/freelens-%3E%3D1.5.0-blue)
+![Freelens](https://img.shields.io/badge/freelens-%3E%3D2.0.0-blue)
 ![npm](https://img.shields.io/npm/v/@masoudei/freelens-pod-filebrowser)
 ![npm](https://img.shields.io/npm/dt/@masoudei/freelens-pod-filebrowser)
 ![CI](https://github.com/masoudei/freelens-pod-filebrowser/actions/workflows/release.yml/badge.svg)
@@ -58,6 +58,9 @@ Dedicated full-page file browser with namespace and pod selectors, accessible fr
 
 ## Installation
 
+> **Freelens 2.x only.** Version 1.0 of this extension targets the Freelens v2
+> extension API. On Freelens 1.x, install version `0.1.0` instead.
+
 ### From npm
 
 1. Open Freelens
@@ -81,7 +84,7 @@ Dedicated full-page file browser with namespace and pod selectors, accessible fr
 git clone https://github.com/masoudei/freelens-pod-filebrowser.git
 cd freelens-pod-filebrowser
 pnpm install
-pnpm build:force
+pnpm build
 pnpm pack
 ```
 
@@ -115,13 +118,18 @@ Then load the generated `.tgz` file in Freelens as described above.
 
 ## Requirements
 
-- [Freelens](https://github.com/freelensapp/freelens) >= 1.5.0
-- `kubectl` available on your system PATH
+- [Freelens](https://github.com/freelensapp/freelens) >= 2.0.0
 - The target pod must have basic shell utilities (`ls`, `cat`, `stat`, `head`, `rm`)
+
+kubectl comes from Freelens itself: the extension runs the version-matched
+(or bundled) kubectl of the connected cluster, with the same environment
+Freelens' own terminals get.
 
 ## How It Works
 
-The extension uses `kubectl exec` through the Freelens proxy kubeconfig to run shell commands inside pod containers. This means:
+The extension runs `kubectl exec` through the kubectl and cluster environment
+Freelens provides to main-process extensions (`Main.Shell`), so commands reach
+the cluster through the Freelens proxy. This means:
 
 - It uses the same authentication as your Freelens cluster connection (including EKS SSO, etc.)
 - No direct Kubernetes API calls — just standard shell utilities
@@ -133,10 +141,12 @@ The extension uses `kubectl exec` through the Freelens proxy kubeconfig to run s
 ```bash
 pnpm install          # Install dependencies
 pnpm build            # Compile (with type checking)
-pnpm build:force      # Compile (skip type checking)
+pnpm test             # Build + run the bundle smoke test
 pnpm pack             # Create installable .tgz
 pnpm pack:dev         # Build + pack in one step
 pnpm type:check       # Type checking only
+pnpm dev:renderer     # Watch-mode renderer build (reload in Freelens on rebuild)
+pnpm dev:main         # Watch-mode main build
 pnpm clean            # Remove build output
 pnpm clean:all        # Remove build output, node_modules, and .tgz files
 ```
@@ -145,14 +155,22 @@ pnpm clean:all        # Remove build output, node_modules, and .tgz files
 
 ```
 freelens-pod-filebrowser/
-├── package.json              # Extension manifest
-├── tsconfig.json             # TypeScript configuration
-├── electron.vite.config.js   # Build configuration
+├── package.json              # Extension manifest (engines.freelens gates loading)
+├── vite.config.mjs           # Build: one run per entry point (renderer, then --mode main)
+├── tsconfig.base.json        # Shared compiler options
+├── build/                    # Vite plugins (host-module mapping, CSS module declarations)
+├── scripts/
+│   └── smoke.mjs             # Assert-based smoke test for the built main bundle
 └── src/
+    ├── common/
+    │   └── types.ts          # Types shared by main and renderer
     ├── main/
+    │   ├── tsconfig.json     # Node environment type check
     │   └── index.ts          # IPC handlers (kubectl exec commands)
     └── renderer/
+        ├── tsconfig.json     # Browser environment type check
         ├── index.tsx          # Extension registration
+        ├── ipc.ts            # Renderer-side Ipc singleton
         ├── components/
         │   ├── pod-fs-details.tsx    # Pod detail panel integration
         │   ├── pod-fs-page.tsx       # Full-page cluster page
@@ -162,6 +180,9 @@ freelens-pod-filebrowser/
         └── styles/
             └── pod-fs.module.scss    # Scoped styles (CSS Modules)
 ```
+
+The built `dist/renderer.css` is linked into the host document by Freelens
+itself — no manual style injection.
 
 ## Contributing
 

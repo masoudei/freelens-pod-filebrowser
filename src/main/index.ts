@@ -1,80 +1,24 @@
 import { Main } from "@freelensapp/extensions";
-import { execFile, spawn } from "child_process";
-import { existsSync, readdirSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
-import { promisify } from "util";
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
+import type { FileContent, FileEntry, FileStat } from "../common/types";
 
 const execFileAsync = promisify(execFile);
 
 const EXEC_TIMEOUT = 10_000;
 const MAX_FILE_SIZE = 1024 * 1024; // 1MB
 
-export interface FileEntry {
-  name: string;
-  path: string;
-  isDirectory: boolean;
-  permissions?: string;
-  size?: number;
-  isSymlink?: boolean;
-  symlinkTarget?: string;
-}
-
-export interface FileContent {
-  content: string;
-  truncated: boolean;
-  size: number;
-  isBinary?: boolean;
-}
-
-export interface FileStat {
-  type: "file" | "directory" | "symlink" | "other";
-  size: number;
-  permissions: string;
-  modified: string;
-}
-
 /**
- * Find Freelens's proxy kubeconfig for a given cluster ID.
+ * The host's kubectl and terminal environment of a connected cluster: the
+ * version-matched kubectl binary and the env Freelens' own terminals get,
+ * with KUBECONFIG reaching the cluster through the Freelens proxy. Both
+ * reject when the cluster is not connected.
  */
-function findProxyKubeconfig(clusterId: string): string | undefined {
-  if (!clusterId) return undefined;
+async function clusterShell(clusterId: string): Promise<{ kubectl: string; env: NodeJS.ProcessEnv }> {
+  const kubectl = await Main.Shell.getKubectlPath(clusterId);
+  const env = await Main.Shell.getEnvironment(clusterId);
 
-  const tempDir = tmpdir();
-  const directPath = join(tempDir, `kubeconfig-${clusterId}`);
-
-  if (existsSync(directPath)) {
-    return directPath;
-  }
-
-  try {
-    const files = readdirSync(tempDir);
-
-    for (const file of files) {
-      if (file.startsWith("kubeconfig-") && file.includes(clusterId)) {
-        const fullPath = join(tempDir, file);
-
-        if (existsSync(fullPath)) {
-          return fullPath;
-        }
-      }
-    }
-  } catch {
-    // ignore errors scanning temp dir
-  }
-
-  return undefined;
-}
-
-function buildKubectlEnv(clusterId: string): { env: NodeJS.ProcessEnv; proxyKubeconfig?: string } {
-  const proxyKubeconfig = findProxyKubeconfig(clusterId);
-  const env = { ...process.env };
-
-  if (proxyKubeconfig) {
-    env.KUBECONFIG = proxyKubeconfig;
-  }
-
-  return { env, proxyKubeconfig };
+  return { kubectl, env };
 }
 
 async function kubectlExec(
@@ -85,23 +29,16 @@ async function kubectlExec(
   command: string[],
   options?: { timeout?: number },
 ): Promise<string> {
-  const { env, proxyKubeconfig } = buildKubectlEnv(clusterId);
-  const args: string[] = [];
+  const { kubectl, env } = await clusterShell(clusterId);
 
-  if (proxyKubeconfig) {
-    args.push("--kubeconfig", proxyKubeconfig);
-  }
-
-  args.push(
+  const { stdout } = await execFileAsync(kubectl, [
     "exec",
     pod,
     "-n", namespace,
     "-c", container,
     "--",
     ...command,
-  );
-
-  const { stdout } = await execFileAsync("kubectl", args, {
+  ], {
     timeout: options?.timeout ?? EXEC_TIMEOUT,
     maxBuffer: MAX_FILE_SIZE * 2,
     env,
@@ -123,62 +60,55 @@ function kubectlWriteFile(
   content: Buffer,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    const { env, proxyKubeconfig } = buildKubectlEnv(clusterId);
-    const args: string[] = [];
+    clusterShell(clusterId).then(({ kubectl, env }) => {
+      const proc = spawn(kubectl, [
+        "exec", "-i",
+        pod,
+        "-n", namespace,
+        "-c", container,
+        "--",
+        "sh", "-c", 'cat > "$0"', remotePath,
+      ], { env, stdio: ["pipe", "pipe", "pipe"] });
 
-    if (proxyKubeconfig) {
-      args.push("--kubeconfig", proxyKubeconfig);
-    }
+      let stderr = "";
+      let settled = false;
 
-    args.push(
-      "exec", "-i",
-      pod,
-      "-n", namespace,
-      "-c", container,
-      "--",
-      "sh", "-c", 'cat > "$0"', remotePath,
-    );
-
-    const proc = spawn("kubectl", args, { env, stdio: ["pipe", "pipe", "pipe"] });
-
-    let stderr = "";
-    let settled = false;
-
-    proc.stderr.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString();
-    });
-
-    const timer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        proc.kill("SIGTERM");
-        reject(new Error("Upload timed out after 30 seconds"));
-      }
-    }, 30_000);
-
-    proc.on("error", (err) => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timer);
-        reject(err);
-      }
-    });
-
-    proc.on("close", (code) => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timer);
-
-        if (code === 0) {
-          resolve();
-        } else {
-          reject(new Error(`Upload failed (exit ${code}): ${stderr}`));
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          proc.kill("SIGTERM");
+          reject(new Error("Upload timed out after 30 seconds"));
         }
-      }
-    });
+      }, 30_000);
 
-    // Write content and close stdin to signal EOF
-    proc.stdin.end(content);
+      proc.on("error", (err) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(err);
+        }
+      });
+
+      proc.on("close", (code) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+
+          if (code === 0) {
+            resolve();
+          } else {
+            reject(new Error(`Upload failed (exit ${code}): ${stderr}`));
+          }
+        }
+      });
+
+      proc.stderr.on("data", (chunk: Buffer) => {
+        stderr += chunk.toString();
+      });
+
+      // Write content and close stdin to signal EOF
+      proc.stdin.end(content);
+    }).catch(reject);
   });
 }
 
@@ -186,7 +116,7 @@ function kubectlWriteFile(
  * Parse `ls -la` output into FileEntry objects.
  * Trims \r from each line (Windows kubectl output has \r\n).
  */
-function parseLsLaOutput(output: string, dirPath: string): FileEntry[] {
+export function parseLsLaOutput(output: string, dirPath: string): FileEntry[] {
   const entries: FileEntry[] = [];
 
   for (const rawLine of output.split("\n")) {
@@ -247,9 +177,11 @@ function isBinaryByExtension(filePath: string): boolean {
   return ext ? KNOWN_BINARY_EXTENSIONS.has(ext) : false;
 }
 
+class PodFsIpc extends Main.Ipc {}
+
 export default class PodFilesystemMain extends Main.LensExtension {
   async onActivate() {
-    const ipc = Main.Ipc.createInstance(this);
+    const ipc = PodFsIpc.createInstance(this);
 
     ipc.handle("listDir", async (_event: unknown, clusterId: string, namespace: string, pod: string, container: string, dirPath: string) => {
       try {

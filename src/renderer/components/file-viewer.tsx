@@ -1,9 +1,8 @@
 import { Renderer } from "@freelensapp/extensions";
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import styles from "../styles/pod-fs.module.scss";
-import stylesInline from "../styles/pod-fs.module.scss?inline";
-
-import type { FileContent } from "../../main/index";
+import type { FileContent } from "../../common/types";
+import { PodFsIpc } from "../ipc";
 
 const {
   Component: { Spinner, Notifications, MonacoEditor },
@@ -18,48 +17,15 @@ interface FileViewerProps {
   onClose: () => void;
 }
 
-function getLanguageFromPath(filePath: string): string {
+// The host's MonacoEditor contract serves yaml and json models; anything else
+// opens as plain text.
+function getEditorLanguage(filePath: string): "yaml" | "json" | undefined {
   const ext = filePath.split(".").pop()?.toLowerCase();
 
-  switch (ext) {
-    case "yaml":
-    case "yml":
-      return "yaml";
-    case "json":
-      return "json";
-    case "js":
-      return "javascript";
-    case "ts":
-      return "typescript";
-    case "sh":
-    case "bash":
-      return "shell";
-    case "py":
-      return "python";
-    case "xml":
-      return "xml";
-    case "html":
-    case "htm":
-      return "html";
-    case "css":
-      return "css";
-    case "md":
-      return "markdown";
-    case "toml":
-      return "ini";
-    case "ini":
-    case "conf":
-    case "cfg":
-      return "ini";
-    case "sql":
-      return "sql";
-    case "go":
-      return "go";
-    case "rs":
-      return "rust";
-    default:
-      return "plaintext";
-  }
+  if (ext === "yaml" || ext === "yml") return "yaml";
+  if (ext === "json") return "json";
+
+  return undefined;
 }
 
 function formatSize(bytes: number): string {
@@ -88,9 +54,8 @@ export function FileViewer({ clusterId, namespace, pod, container, filePath, onC
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const ipc = Renderer.Ipc.getInstance();
+  const ipc = PodFsIpc.getInstance();
   const fileName = filePath.split("/").pop() || filePath;
-  const language = getLanguageFromPath(filePath);
 
   const loadFile = useCallback(async () => {
     setLoading(true);
@@ -180,9 +145,7 @@ export function FileViewer({ clusterId, namespace, pod, container, filePath, onC
   }, [content]);
 
   return (
-    <>
-      <style>{stylesInline}</style>
-      <div className={styles.fileViewer}>
+    <div className={styles.fileViewer}>
         <div className={styles.fileViewerHeader}>
           <div className={styles.fileViewerTitle}>
             <span className={styles.fileViewerPath} title={filePath}>
@@ -257,7 +220,7 @@ export function FileViewer({ clusterId, namespace, pod, container, filePath, onC
               <MonacoEditor
                 id={`pod-fs-${filePath}`}
                 value={editedContent}
-                language={language}
+                language={getEditorLanguage(filePath)}
                 onChange={handleEditorChange}
                 options={{
                   readOnly: !!content.truncated,
@@ -274,6 +237,5 @@ export function FileViewer({ clusterId, namespace, pod, container, filePath, onC
           )}
         </div>
       </div>
-    </>
   );
 }

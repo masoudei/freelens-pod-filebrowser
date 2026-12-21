@@ -3,16 +3,17 @@
   "publishConfig": {
     "access": "public"
   },
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Browse, view, edit, upload, and delete files inside running Kubernetes pod containers — directly from Freelens. Debug and troubleshoot containers without kubectl exec commands.",
-  "main": "out/main/index.js",
-  "renderer": "out/renderer/index.js",
+  "type": "module",
+  "main": "dist/main.js",
+  "renderer": "dist/renderer.js",
   "files": [
-    "out/**/*"
+    "dist/**/*"
   ],
   "engines": {
-    "node": ">= 22.0.0",
-    "freelens": "^1.5.0"
+    "node": ">= 24.0.0",
+    "freelens": "^2.0.0"
   },
   "license": "MIT",
   "author": {
@@ -44,31 +45,32 @@
     "kubernetes-debugging"
   ],
   "scripts": {
-    "type:check": "tsc --noEmit -p tsconfig.json --composite false",
+    "type:check": "tsc -p src/main && tsc -p src/renderer",
     "prebuild": "pnpm type:check",
-    "build": "electron-vite build",
-    "build:force": "electron-vite build",
-    "pack:dev": "pnpm build:force && pnpm pack",
-    "clean": "shx rm -rf out",
-    "clean:all": "shx rm -rf out node_modules *.tgz"
+    "build": "vite build && vite build --mode main",
+    "dev:main": "vite build --watch --mode main",
+    "dev:renderer": "vite build --watch --no-emptyOutDir",
+    "test": "pnpm build && node scripts/smoke.mjs",
+    "pack:dev": "pnpm build && pnpm pack",
+    "clean": "shx rm -rf dist",
+    "clean:all": "shx rm -rf dist node_modules *.tgz"
   },
+  "//devDependencies": "Host-provided libraries (react, mobx, mobx-react, monaco-editor, electron) are devDependencies for compilation only; the bundler maps them to the host's instances on globalThis.FreelensExtensionApi and nothing is bundled from them.",
   "devDependencies": {
-    "@babel/plugin-proposal-decorators": "^7.29.0",
-    "@electron-toolkit/tsconfig": "^2.0.0",
-    "@freelensapp/extensions": "^1.5.0",
-    "@types/node": "~22.19.8",
-    "@types/react": "^17.0.90",
-    "@vitejs/plugin-react": "^5.1.3",
-    "electron-vite": "^5.0.0",
-    "mobx": "6.13.7",
-    "mobx-react": "7.6.0",
-    "react": "17.0.2",
+    "@freelensapp/extensions": "^2.1.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "electron": "^44.0.0",
+    "mobx": "^7.1.7",
+    "mobx-react": "^10.0.4",
+    "monaco-editor": "^0.57.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "sass": "^1.97.3",
     "shx": "^0.3.4",
     "typescript": "5.9.3",
-    "vite": "^7.3.1",
-    "vite-plugin-external": "^6.2.2",
-    "vite-plugin-sass-dts": "^1.3.35"
+    "vite": "^8.0.0"
   },
   "packageManager": "pnpm@10.28.2"
 }
